@@ -23,14 +23,17 @@ mkworld() {   # a copy of the build scripts with every component script replaced
   : > "$W/repo/deps/mesa/include/vulkan/vulkan.h"
   mkdir -p "$W/home/gpu/fw/navi31"; : > "$W/home/gpu/fw/navi31/dcn_3_2_0_dmcub.bin"; : > "$W/home/gpu/fw/navi31/psp_13_0_0_sos.bin"
 }
-run() { (cd "$W/repo" && env -u MKSDK -u MESA_DIR -u VULKAN_HEADERS -u PHX_FW HOME="$W/home" PATH="$W/bin:/usr/bin:/bin" sh scripts/build/all.sh ${ARG:-} > "$W/out" 2>&1); echo $? > "$W/rc"; }
+run() { (cd "$W/repo" && env -u MKSDK -u MESA_DIR -u VULKAN_HEADERS -u PHX_FW HOME="$W/home" PATH="${PATH_OVERRIDE:-$W/bin:/usr/bin:/bin}" sh scripts/build/all.sh ${ARG:-} > "$W/out" 2>&1); echo $? > "$W/rc"; }
 check() {   # check <name> <cond...>
   local n=$1; shift
   if eval "$*"; then pass=$((pass+1)); echo "PASS $n"; else fail=$((fail+1)); echo "FAIL $n: $*"; sed 's/^/    /' "$W/out" | tail -8; fi
   rm -rf "$W"; }
 
 mkworld; ARG=--check run; check check_ok '[ "$(cat $W/rc)" = 0 ] && grep -q "prerequisites: ok" $W/out && [ ! -e $W/calls ]'
-mkworld; rm "$W/bin/meson" "$W/bin/glslangValidator"; ARG=--check run; check check_missing '[ "$(cat $W/rc)" = 1 ] && grep -q "meson: brew install meson" $W/out && grep -q "glslangValidator: brew install glslang" $W/out'
+mkworld; rm "$W/bin/meson" "$W/bin/glslangValidator"; mkdir -p "$W/utils"; for f in sh env dirname mkdir grep; do ln -s "$(command -v $f)" "$W/utils/$f"; done
+      # check_missing needs meson and glslangValidator to be really absent: the run PATH must hold no real
+      # copies of them (a host with the tools installed would report them present and fail this check)
+      PATH_OVERRIDE="$W/bin:$W/utils" ARG=--check run; check check_missing '[ "$(cat $W/rc)" = 1 ] && grep -q "meson: brew install meson" $W/out && grep -q "glslangValidator: brew install glslang" $W/out'
 mkworld; printf '#!/bin/sh\necho Linux\n' > "$W/bin/uname"; ARG=--check run; check check_not_mac '[ "$(cat $W/rc)" = 1 ] && grep -q "macOS:" $W/out'
 mkworld; run; check full_order '[ "$(cat $W/rc)" = 0 ] && [ "$(grep -c ^STEP $W/calls)" = 7 ] && [ "$(awk "{print \$2}" $W/calls | tr "\n" " ")" = "kext accel tools metaltest translator radv plugin " ] && grep -q "already applied" $W/out'
 mkworld; FAIL_STEP=translator run; check step_fails '[ "$(cat $W/rc)" = 1 ] && grep -q "translator.sh failed" $W/out && ! grep -q "STEP radv" $W/calls && ! grep -q "STEP plugin" $W/calls'

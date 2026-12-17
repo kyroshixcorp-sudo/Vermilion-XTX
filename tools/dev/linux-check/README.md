@@ -3,10 +3,17 @@
 The tools the fork's changes were checked with, so anyone (or any agent) can run the same checks again. They need
 Linux (or macOS) with clang, python3 and bash. No GPU, nothing is installed on a Mac.
 
+`check.sh [repo]` runs every offline check in one pass and prints what passed, what failed and what could not run
+(with its reason). It needs `sudo ./install-shims.sh` for the root-only mock runners, and clang plus MacKernelSDK for
+`kcheck.sh`; the host C++ suites build with `clang++` when it is present and with `g++` otherwise (the compiler used
+is printed — with no clang++ installed the suites run with `g++ -fsanitize=address,undefined`). Nothing is hidden:
+a check that cannot run is reported as SKIP, never silently dropped.
+
 | Script | What it checks |
 |---|---|
 | `kcheck.sh [repo]` | Compiles every translation unit of both kexts for `x86_64-apple-macos11` against [MacKernelSDK](https://github.com/acidanthera/MacKernelSDK) headers, with the flags of the kexts' `build.sh`. Nothing is linked: that needs Apple's `ld64`. `EXTRA=-DPHX_VKBD` checks the opt-in keyboard build. Expected: every unit `ok`, `warnings=0` |
 | `mock.sh [repo] [scenarios]` | Runs a `tests/mock` suite on Linux (`SUITE=run.sh`, `b15test.sh`, `m7test.sh`, `dettest.sh`, `wm144_guard_test.sh`, `unsafe_mut.sh`, the other `*_mut.sh`). Needs `sudo ./install-shims.sh` once |
+| `check.sh [repo] [-k|-h|-m] [-a]` | One pass over everything: `kcheck.sh`, the host C++ suites, `alltest.sh`, the shim-free mock suites and `linux-diag/test.sh`, with a SKIP report for what cannot run. `-a` also runs the root-only `run.sh` / `unsafe_mut.sh` |
 | `alltest.sh [repo]` | 11 scenarios of `scripts/build/all.sh` with stand-ins for the macOS tools and for every component build script |
 | `hostsuite.sh [repo]` | Runs the suites that build host C++ with `xcrun clang++` and ASan/UBSan (`SUITE=recover_test.sh`, `faultdef_test.sh`), with `xcrun` as a pass-through. Needs the sanitizer runtimes (Ubuntu 24.04: `sudo apt-get install -y libclang-rt-18-dev`) |
 | `install-shims.sh` | Linux only, as root: puts `shim/PlistBuddy`, `shim/plutil` and `shim/md5` (Python / shell stand-ins with only the verbs the suites use) at `/usr/libexec/PlistBuddy`, `/usr/bin/plutil`, `/usr/bin/md5`, never over an existing file |
@@ -33,7 +40,7 @@ Results at the time of the handoff (December 2026, Linux, clang 18):
 | `SUITE=vcnstuck_test.sh hostsuite.sh` | 19/19: K-13, a slow VCN job's memory is not released under it; GC work and fence waits do not wait for a stuck VCN (retirement extracted + model, source checks, 4 mutations) |
 | `SUITE=edidsrc_test.sh hostsuite.sh` | 7/7: K-18 (in part), the pipe-0 EDID source follows the board connector table (reference board exhaustively the same as before, another wiring follows the table); the VBIOS connector parser on a synthesized image + 300k corrupted ones under ASan; 1 mutation |
 | `fd3_shader_test.sh`, `phxctl_serve_test.sh` | need macOS: not run |
-| `alltest.sh` | 11/11 |
+| `alltest.sh` | 11/11 (machine-independent: the `check_missing` scenario no longer depends on the host's PATH) |
 
 **Never run `tests/mock/*.sh` directly on Linux without a scratch dir.** Upstream's `run.sh` wrote its fake `sleep`,
 `sync`, `who`, `pgrep`, `killall`, `sysctl`, `shutdown`, ... into `/bin` when `mktemp -d /private/tmp/...` failed (no
