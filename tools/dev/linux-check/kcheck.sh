@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# kcheck.sh [repo]: compile (no link) both kexts for x86_64-apple-macos11 against MacKernelSDK headers, on Linux or
+# kcheck.sh [repo]: compile (no link) both kexts for x86_64-apple-macosx26.7.1 against MacKernelSDK headers, on Linux or
 # macOS, with the flags of src/vermilion-boot/build.sh and src/vermilion-accel/build.sh. A check that the C++ is valid
 # for the kext target: nothing is linked (ld64 only exists on macOS) and nothing here is shipped.
 #   MKSDK=<MacKernelSDK checkout>   default <repo>/deps/MacKernelSDK (git clone https://github.com/acidanthera/MacKernelSDK)
 #   EXTRA="-D... -W..."             extra flags for every translation unit (e.g. EXTRA=-DPHX_VKBD)
 #   KEEP=1                          keep the temporary copy and the objects
-# The generated firmware header src/vermilion-boot/phx_c3_image.inc is replaced by a zero-filled stand-in in the
-# temporary copy (the real one needs AMD's dcn_3_2_0_dmcub.bin); never ship anything built this way.
+# The generated firmware header src/vermilion-boot/phx_c3_image.inc is copied as-is when present (fetch + generate it with
+# tools/firmware/fetch_firmware.sh and tools/firmware/c3_image.py); the zero-filled stand-in is used only when
+# the real header is absent. Never ship anything built this way.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 R=$(cd "${1:-$HERE/../../..}" && pwd)
@@ -16,7 +17,10 @@ MKSDK=${MKSDK:-$R/deps/MacKernelSDK}
 command -v clang++ >/dev/null || { echo "kcheck: clang++ not found" >&2; exit 2; }
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/kcheck.XXXXXX") && [ -d "$TMP" ] || { echo "kcheck: mktemp failed" >&2; exit 2; }
 cp -R "$R/src" "$TMP/src"
-python3 - "$TMP/src/vermilion-boot/phx_c3_image.inc" <<'PY'
+# The generated firmware header is copied as-is when present; the zero-filled stand-in is used only when it is absent
+# (the real header needs AMD's dcn_3_2_0_dmcub.bin; never ship anything built this way).
+if [ ! -f "$TMP/src/vermilion-boot/phx_c3_image.inc" ]; then
+  python3 - "$TMP/src/vermilion-boot/phx_c3_image.inc" <<'PY'
 import sys
 n = 20480
 with open(sys.argv[1], 'w') as f:
@@ -24,7 +28,8 @@ with open(sys.argv[1], 'w') as f:
     f.write('static constexpr uint32_t kPhxC3ImageCrc32 = 0x00000000u;\n')
     f.write('static const uint16_t kPhxC3Image[%d] = {0};\n' % n)
 PY
-T="-target x86_64-apple-macosx11.0"
+fi
+T="-target x86_64-apple-macosx26.7.1"
 BASE="$T -fapple-kext -mkernel -nostdinc -I$MKSDK/Headers -DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT -std=c++17 -fno-rtti -fno-exceptions -fno-builtin -fno-common -Wall ${EXTRA:-}"
 rc=0
 run() {   # run <name> <log> clang args...

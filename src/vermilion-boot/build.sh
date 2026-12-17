@@ -15,13 +15,13 @@ mkdir -p "$OUT/Contents/MacOS"
 
 # PHX_VKBD=1 builds the debug virtual keyboard (debug.phxkey, phx_vkbd.cpp) in; it is left out by default.
 VKBD=""; [ "${PHX_VKBD:-0}" = 1 ] && VKBD="-DPHX_VKBD"
-CFLAGS="-arch x86_64 -mmacosx-version-min=11.0 -mkernel -fno-builtin -fno-common -nostdinc
+CFLAGS="-arch x86_64 -mmacosx-version-min=26.7.1 -mkernel -fno-builtin -fno-common -nostdinc
   -I$MKSDK/Headers -DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT -Os -Wall $VKBD $PFX"
 
 clang -x c $CFLAGS -c "$HERE/kmod_info.c" -o "$HERE/build/kmod_info.o"
 clang++ $CFLAGS -std=c++17 -fapple-kext -fno-rtti -fno-exceptions \
   -c "$HERE/PhxBringup.cpp" -o "$HERE/build/PhxBringup.o"
-clang++ -arch x86_64 -mmacosx-version-min=11.0 -nostdlib -Xlinker -kext \
+clang++ -arch x86_64 -mmacosx-version-min=26.7.1 -nostdlib -Xlinker -kext \
   -L"$MKSDK/Library/x86_64" -lkmod -lcc_kext \
   "$HERE/build/kmod_info.o" "$HERE/build/PhxBringup.o" \
   -o "$OUT/Contents/MacOS/VermilionBoot"

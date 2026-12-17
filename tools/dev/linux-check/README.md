@@ -3,6 +3,11 @@
 The tools the fork's changes were checked with, so anyone (or any agent) can run the same checks again. They need
 Linux (or macOS) with clang, python3 and bash. No GPU, nothing is installed on a Mac.
 
+**Toolchain used on the Linux boxes (December 2026):** the macOS-compatible clang/clang++ ships in the official
+LLVM 23.1.7 tarball for Linux x86_64 (see the `LLVM 23.1.7` release assets), which needs no macOS host and no
+installed Xcode. Extract it under a user-writable directory and put its `bin/` first on `PATH`. The
+`MacKernelSDK` checkout goes to `deps/MacKernelSDK` (git-ignored); `kcheck.sh` defaults to it.
+
 `check.sh [repo]` runs every offline check in one pass and prints what passed, what failed and what could not run
 (with its reason). It needs `sudo ./install-shims.sh` for the root-only mock runners, and clang plus MacKernelSDK for
 `kcheck.sh`; the host C++ suites build with `clang++` when it is present and with `g++` otherwise (the compiler used
@@ -11,14 +16,14 @@ a check that cannot run is reported as SKIP, never silently dropped.
 
 | Script | What it checks |
 |---|---|
-| `kcheck.sh [repo]` | Compiles every translation unit of both kexts for `x86_64-apple-macos11` against [MacKernelSDK](https://github.com/acidanthera/MacKernelSDK) headers, with the flags of the kexts' `build.sh`. Nothing is linked: that needs Apple's `ld64`. `EXTRA=-DPHX_VKBD` checks the opt-in keyboard build. Expected: every unit `ok`, `warnings=0` |
+| `kcheck.sh [repo]` | Compiles every translation unit of both kexts for `x86_64-apple-macosx26.7.1` (macOS Tahoe) against [MacKernelSDK](https://github.com/acidanthera/MacKernelSDK) headers, with the flags of the kexts' `build.sh`. Nothing is linked: that needs Apple's `ld64`. `EXTRA=-DPHX_VKBD` checks the opt-in keyboard build. Expected: every unit `ok`, `warnings=0` |
 | `mock.sh [repo] [scenarios]` | Runs a `tests/mock` suite on Linux (`SUITE=run.sh`, `b15test.sh`, `m7test.sh`, `dettest.sh`, `wm144_guard_test.sh`, `unsafe_mut.sh`, the other `*_mut.sh`). Needs `sudo ./install-shims.sh` once |
 | `check.sh [repo] [-k|-h|-m] [-a]` | One pass over everything: `kcheck.sh`, the host C++ suites, `alltest.sh`, the shim-free mock suites and `linux-diag/test.sh`, with a SKIP report for what cannot run. `-a` also runs the root-only `run.sh` / `unsafe_mut.sh` |
 | `alltest.sh [repo]` | 11 scenarios of `scripts/build/all.sh` with stand-ins for the macOS tools and for every component build script |
 | `hostsuite.sh [repo]` | Runs the suites that build host C++ with `xcrun clang++` and ASan/UBSan (`SUITE=recover_test.sh`, `faultdef_test.sh`), with `xcrun` as a pass-through. Needs the sanitizer runtimes (Ubuntu 24.04: `sudo apt-get install -y libclang-rt-18-dev`) |
 | `install-shims.sh` | Linux only, as root: puts `shim/PlistBuddy`, `shim/plutil` and `shim/md5` (Python / shell stand-ins with only the verbs the suites use) at `/usr/libexec/PlistBuddy`, `/usr/bin/plutil`, `/usr/bin/md5`, never over an existing file |
 
-Results at the time of the handoff (December 2026, Linux, clang 18):
+Results at the time of the handoff (December 2026, Linux, clang 23.1.7 / macOS 26.7.1 target):
 
 | Check | Result |
 |---|---|
